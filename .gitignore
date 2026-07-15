@@ -1,0 +1,11 @@
+# Secretos y datos personales
+.env
+perfil.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Config local de Claude Code
+.claude/settings.local.json*

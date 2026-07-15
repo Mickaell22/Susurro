@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Susurro</title>
+<style>
+  body { margin: 0; background: #111; color: #eee;
+         font: 18px/1.45 system-ui, sans-serif; }
+  main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+  #status { color: #888; font-size: .8rem; }
+  .q { color: #8ab4f8; margin: 1.2rem 0 .3rem; }
+  .a { white-space: pre-wrap; }
+  .err { color: #f28b82; }
+</style>
+</head>
+<body>
+<main>
+  <div id="status">conectando...</div>
+  <div id="log"></div>
+</main>
+<script>
+const log = document.getElementById("log");
+const status = document.getElementById("status");
+let answerEl = null;
+
+function connect() {
+  const ws = new WebSocket("ws://" + location.host + "/ws");
+  ws.onopen = () => { status.textContent = "escuchando"; };
+  ws.onclose = () => {
+    status.textContent = "desconectado, reintentando...";
+    setTimeout(connect, 1000);
+  };
+  ws.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    if (ev.type === "question") {
+      const q = document.createElement("div");
+      q.className = "q";
+      q.textContent = ev.text;
+      answerEl = document.createElement("div");
+      answerEl.className = "a";
+      log.append(q, answerEl);
+    } else if (ev.type === "delta" && answerEl) {
+      answerEl.textContent += ev.text;
+    } else if (ev.type === "error") {
+      const e = document.createElement("div");
+      e.className = "a err";
+      e.textContent = "error: " + ev.text;
+      log.append(e);
+    }
+    window.scrollTo(0, document.body.scrollHeight);
+  };
+}
+connect();
+</script>
+</body>
+</html>
