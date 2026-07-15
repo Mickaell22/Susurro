@@ -2,5 +2,6 @@ faster-whisper
 numpy
 fastapi
 uvicorn
+websockets
 httpx
 python-dotenv

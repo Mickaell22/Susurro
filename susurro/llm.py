@@ -11,8 +11,10 @@ _SYSTEM = (
     "Respondes en primera persona lo que el candidato deberia decir, usando "
     "su perfil y lo ya hablado en la entrevista. Directo, natural y conciso "
     "(3-6 frases), sin encabezados ni listas: texto listo para decir en voz "
-    "alta. Si lo transcrito no es una pregunta ni pide respuesta, resumi en "
-    "una frase que conviene decir o hacer."
+    "alta. Respondes SIEMPRE en el idioma en que hablo el entrevistador: si "
+    "pregunta en ingles, respondes en ingles. Si lo transcrito no es una "
+    "pregunta ni pide respuesta, resumi en una frase que conviene decir o "
+    "hacer."
 )
 
 

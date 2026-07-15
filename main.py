@@ -59,6 +59,7 @@ def pipeline(cfg: dict, profile: str):
     }
     for phrase in audio.phrases(device):
         question = stt.transcribe(model, phrase, cfg["whisper_language"])
+        print(f"[susurro] transcrito: {question or '(nada)'}", flush=True)
         if not question:
             continue
         server.broadcast({"type": "question", "text": question})

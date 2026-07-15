@@ -2,6 +2,7 @@
 via parec y VAD por energia: entrega frases completas, no ruido continuo."""
 
 import subprocess
+import time
 
 import numpy as np
 
@@ -27,18 +28,33 @@ def default_monitor() -> str:
 
 
 def phrases(device: str):
-    """Generador infinito de frases habladas como np.float32 mono 16 kHz."""
-    proc = subprocess.Popen(
-        ["parec", f"--device={device}", f"--rate={SAMPLE_RATE}",
-         "--channels=1", "--format=s16le", "--raw"],
-        stdout=subprocess.PIPE,
-    )
+    """Generador infinito de frases habladas como np.float32 mono 16 kHz.
+
+    Si parec se corta a mitad de sesion (PipeWire puede suspender el stream
+    tras un silencio largo), se relanza solo. Solo aborta si parec falla al
+    arrancar varias veces seguidas (dispositivo mal configurado)."""
     block_bytes = int(SAMPLE_RATE * _BLOCK_SECONDS) * 2  # s16le = 2 bytes/muestra
-    yield from _segment(iter(lambda: proc.stdout.read(block_bytes), b""))
-    raise RuntimeError(
-        f"parec termino (codigo {proc.wait()}); revisa AUDIO_DEVICE "
-        "con: pactl list sources short"
-    )
+    quick_fails = 0
+    while True:
+        started = time.monotonic()
+        proc = subprocess.Popen(
+            ["parec", f"--device={device}", f"--rate={SAMPLE_RATE}",
+             "--channels=1", "--format=s16le", "--raw"],
+            stdout=subprocess.PIPE,
+        )
+        yield from _segment(iter(lambda: proc.stdout.read(block_bytes), b""))
+        code = proc.wait()
+        if time.monotonic() - started < 2:
+            quick_fails += 1
+            if quick_fails >= 3:
+                raise RuntimeError(
+                    f"parec no arranca (codigo {code}); revisa AUDIO_DEVICE "
+                    "con: pactl list sources short"
+                )
+        else:
+            quick_fails = 0
+        print(f"[susurro] parec se corto (codigo {code}); relanzando", flush=True)
+        time.sleep(1)
 
 
 def _segment(blocks):

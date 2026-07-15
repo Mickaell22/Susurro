@@ -76,22 +76,46 @@ DESPUES, segun el uso real. v1 = pregunta transcrita + respuesta en streaming
 - **Self-check en `test_susurro.py`** (asserts pelados, sin framework): cubre
   `audio._segment` y `llm.parse_sse_line`, la logica no trivial. Correr tras
   tocar esos modulos: `python3 test_susurro.py`.
+- **`websockets` es dependencia obligatoria**: uvicorn pelado NO trae soporte
+  WebSocket; sin ese paquete el endpoint `/ws` falla. Ya esta en
+  requirements.txt; no quitarlo.
+- **`parec` se relanza solo** si se corta a mitad de sesion (PipeWire puede
+  suspender el stream tras silencios largos); solo aborta si falla 3 veces
+  seguidas al arrancar (dispositivo mal configurado).
+- **Idiomas**: el system prompt hace responder en el idioma del entrevistador.
+  Pero `WHISPER_LANGUAGE` fija el idioma del STT: para entrevista en ingles
+  poner `en` (o vacio = autodetectar) en `.env`, si no whisper fuerza espanol.
+
+## Gotcha del entorno de desarrollo (Claude Code)
+
+Las sesiones de Claude Code en esta maquina corren como **root**, pero
+PipeWire es del usuario `mickaell` (uid 1000): las consultas (`pactl get...`)
+funcionan pero abrir streams de audio (parec/paplay) da "Stream error:
+Timeout". Para probar audio desde una sesion de Claude:
+`sudo -u mickaell env HOME=/home/mickaell XDG_RUNTIME_DIR=/run/user/1000 ...`.
+El usuario debe correr la app desde su propia terminal, donde funciona
+directo. Ojo tambien con crear archivos como root en el proyecto (chown si
+pasa). Para simular voz en pruebas: `spd-say` (instalado).
 
 ## Estado actual
 
-- v1 completa implementada: pipeline entero + servidor + pagina. Self-check
-  pasando. NO probada todavia en una llamada real.
-- `perfil.md` (datos personales reales) y `.env` estan en `.gitignore`.
+- v1 completa y probada end-to-end con audio real del sistema: captura ->
+  VAD -> whisper -> DeepSeek -> WebSocket, todos los eventos llegando al
+  cliente. Falta solo la prueba en una videollamada real.
+- `perfil.md` (real, armado desde ApplyJob/profile: cv.md + story_bank.md) y
+  `.env` (con API key temporal que el usuario dijo que va a revocar) estan en
+  `.gitignore` y ya existen en la maquina.
+- El modelo whisper `small` esta cacheado en `/home/mickaell/.cache/huggingface`.
 
 ## Proximos pasos
 
-1. Prueba real: correr `main.py` durante una llamada y calibrar
-   `_SILENCE_RMS` / `_END_SILENCE_SECONDS` en `susurro/audio.py` si corta mal
-   las frases.
+1. Prueba en videollamada real y calibrar `_SILENCE_RMS` /
+   `_END_SILENCE_SECONDS` en `susurro/audio.py` si corta mal las frases.
 2. Ajustar el prompt de sistema (`llm._SYSTEM`) segun la calidad de las
    respuestas.
 3. Opciones extra en la pagina (pausa, regenerar, escribir a mano): SOLO
-   cuando el uso real muestre que hacen falta.
+   cuando el uso real muestre que hacen falta. La pausa probablemente sea la
+   primera: la musica de fondo dispara transcripciones y gasta API.
 
 ## Reglas del usuario (recordatorio)
 
