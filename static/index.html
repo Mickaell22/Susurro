@@ -16,19 +16,32 @@
   button:active { background: #3a3a3a; }
   #pause.on { background: #5c2b29; border-color: #f28b82; color: #f28b82; }
   #status { color: #888; font-size: .8rem; margin-left: auto; }
+  #ctxform { display: none; gap: .6rem; padding: .6rem 1rem;
+             background: #1b1b1b; border-bottom: 1px solid #333; }
+  #ctxform.open { display: flex; }
+  #ctxtext { flex: 1; font: inherit; font-size: .9rem; color: #eee;
+             background: #2a2a2a; border: 1px solid #444;
+             border-radius: .5rem; padding: .45rem .7rem; }
   main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
   .q { color: #8ab4f8; margin: 1.2rem 0 .3rem; }
   .q.pantalla { color: #fdd663; }
   .a { white-space: pre-wrap; }
   .err { color: #f28b82; }
+  .ctx { color: #81c995; font-size: .9rem; margin: .8rem 0 0; }
 </style>
 </head>
 <body>
 <header>
   <button id="pause">Pausar</button>
   <button id="shot">Analizar pantalla</button>
+  <button id="ctx">Contexto</button>
   <span id="status">conectando...</span>
 </header>
+<form id="ctxform">
+  <input id="ctxtext" type="text" autocomplete="off"
+         placeholder="ej: puedo empezar el lunes, el puesto es backend Django">
+  <button type="submit">Agregar</button>
+</form>
 <main>
   <div id="log"></div>
 </main>
@@ -40,11 +53,26 @@ const shotBtn = document.getElementById("shot");
 let ws = null;
 let answerEl = null;
 
+const ctxForm = document.getElementById("ctxform");
+const ctxText = document.getElementById("ctxtext");
+
 pauseBtn.onclick = () => ws && ws.send(JSON.stringify({type: "pause"}));
 shotBtn.onclick = () => {
   if (!ws) return;
   ws.send(JSON.stringify({type: "screenshot"}));
   status.textContent = "analizando pantalla...";
+};
+document.getElementById("ctx").onclick = () => {
+  ctxForm.classList.toggle("open");
+  if (ctxForm.classList.contains("open")) ctxText.focus();
+};
+ctxForm.onsubmit = (e) => {
+  e.preventDefault();
+  const text = ctxText.value.trim();
+  if (!text || !ws) return;
+  ws.send(JSON.stringify({type: "context", text}));
+  ctxText.value = "";
+  ctxForm.classList.remove("open");
 };
 
 function connect() {
@@ -72,6 +100,11 @@ function connect() {
         ? "en pausa" : "escuchando";
     } else if (ev.type === "delta" && answerEl) {
       answerEl.textContent += ev.text;
+    } else if (ev.type === "context") {
+      const c = document.createElement("div");
+      c.className = "ctx";
+      c.textContent = "[contexto] " + ev.text;
+      log.append(c);
     } else if (ev.type === "error") {
       const e = document.createElement("div");
       e.className = "a err";

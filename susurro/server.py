@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 app = FastAPI()
 loop: asyncio.AbstractEventLoop | None = None  # lo setea main.py al arrancar
 paused = False
+notes: list[str] = []  # contexto agregado desde la pagina durante la sesion
 on_screenshot = None  # callback (sincrono) que setea main.py
 _clients: set[WebSocket] = set()
 
@@ -34,10 +35,17 @@ async def ws(sock: WebSocket):
         while True:
             raw = await sock.receive_text()
             try:
-                cmd = json.loads(raw).get("type")
+                msg = json.loads(raw)
+                cmd = msg.get("type")
             except (ValueError, AttributeError):
                 continue  # comando malformado: se ignora
-            if cmd == "pause":
+            if cmd == "context":
+                text = str(msg.get("text", "")).strip()
+                if text:
+                    notes.append(text)
+                    print(f"[susurro] contexto agregado: {text}", flush=True)
+                    await _send_all({"type": "context", "text": text})
+            elif cmd == "pause":
                 paused = not paused
                 print(f"[susurro] {'pausado' if paused else 'reanudado'}",
                       flush=True)

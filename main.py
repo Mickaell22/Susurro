@@ -100,7 +100,8 @@ def answer(cfg: dict, profile: str, jobs: queue.Queue):
         server.broadcast({"type": "question", "text": shown, "source": source})
         reply = ""
         try:
-            for delta in llm.stream_answer(prompt, profile, history, llm_cfg):
+            for delta in llm.stream_answer(prompt, profile, history, llm_cfg,
+                                           notes=server.notes):
                 reply += delta
                 server.broadcast({"type": "delta", "text": delta})
         except Exception as e:

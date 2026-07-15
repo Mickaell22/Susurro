@@ -56,6 +56,7 @@ El entorno objetivo es **Linux compartiendo pantalla completa**. En Linux (X11/P
 - **Cero configuración de audio** — autodetecta el monitor del dispositivo de salida por defecto
 - **Botón de pausa** — corta la transcripción y las llamadas a la API (música de fondo, descansos); las frases se descartan sin gastar CPU
 - **Analizar pantalla** — un botón captura la pantalla de la PC, extrae el texto con OCR local (tesseract) y DeepSeek lo analiza: ejercicios, preguntas escritas, código. La imagen nunca sale de tu PC; solo viaja el texto
+- **Agregar contexto** — escribes notas desde el teléfono durante la entrevista ("puedo empezar el lunes", "el puesto es backend Django") y las respuestas las tienen en cuenta de ahí en adelante
 
 ---
 

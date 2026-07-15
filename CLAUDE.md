@@ -85,9 +85,15 @@ DESPUES, segun el uso real. v1 = pregunta transcrita + respuesta en streaming
 - **Idiomas**: el system prompt hace responder en el idioma del entrevistador.
   Pero `WHISPER_LANGUAGE` fija el idioma del STT: para entrevista en ingles
   poner `en` (o vacio = autodetectar) en `.env`, si no whisper fuerza espanol.
-- **Botones (v1.1)**: pausa y analizar pantalla. El cliente manda comandos por
-  el MISMO WebSocket (`{type: pause|screenshot}`); el server responde con
-  `{type: paused, on: bool}` para sincronizar el boton en todos los clientes.
+- **Botones (v1.1)**: pausa, analizar pantalla y agregar contexto. El cliente
+  manda comandos por el MISMO WebSocket
+  (`{type: pause|screenshot|context}`); el server responde con
+  `{type: paused, on: bool}` / `{type: context, text}` para sincronizar
+  todos los clientes.
+- **Contexto en vivo = `server.notes`** (lista en memoria, solo dura la
+  sesion): se inyecta al final del system prompt en cada llamada. Un append
+  desde el event loop y lectura desde el hilo answer; sin lock (GIL alcanza
+  para append/join de una lista).
 - **Pausa = flag `server.paused`**: el hilo de escucha descarta las frases SIN
   transcribir (cero CPU y cero API). Un bool compartido entre hilos alcanza.
 - **Analizar pantalla = captura + OCR, NO vision**: `deepseek-chat` no acepta

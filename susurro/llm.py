@@ -25,12 +25,16 @@ _SYSTEM = (
 )
 
 
-def stream_answer(question, profile, history, cfg):
+def stream_answer(question, profile, history, cfg, notes=()):
     """Pide la respuesta a DeepSeek y la va entregando en trozos (yield)."""
-    messages = [{
-        "role": "system",
-        "content": _SYSTEM + "\n\nPerfil del candidato:\n" + profile,
-    }]
+    system = _SYSTEM + "\n\nPerfil del candidato:\n" + profile
+    if notes:
+        system += (
+            "\n\nNotas que el candidato agrego durante esta entrevista "
+            "(tenerlas en cuenta en las respuestas):\n"
+            + "\n".join("- " + n for n in notes)
+        )
+    messages = [{"role": "system", "content": system}]
     for q, a in history:
         messages.append({"role": "user", "content": q})
         messages.append({"role": "assistant", "content": a})
