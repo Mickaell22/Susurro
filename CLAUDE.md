@@ -85,6 +85,23 @@ DESPUES, segun el uso real. v1 = pregunta transcrita + respuesta en streaming
 - **Idiomas**: el system prompt hace responder en el idioma del entrevistador.
   Pero `WHISPER_LANGUAGE` fija el idioma del STT: para entrevista en ingles
   poner `en` (o vacio = autodetectar) en `.env`, si no whisper fuerza espanol.
+- **Botones (v1.1)**: pausa y analizar pantalla. El cliente manda comandos por
+  el MISMO WebSocket (`{type: pause|screenshot}`); el server responde con
+  `{type: paused, on: bool}` para sincronizar el boton en todos los clientes.
+- **Pausa = flag `server.paused`**: el hilo de escucha descarta las frases SIN
+  transcribir (cero CPU y cero API). Un bool compartido entre hilos alcanza.
+- **Analizar pantalla = captura + OCR, NO vision**: `deepseek-chat` no acepta
+  imagenes. `screen.py` captura con `import`/scrot y extrae texto con
+  tesseract (spa+eng, instalado por apt). Mismo patron que Respondon con ML
+  Kit. Techo: diagramas/imagenes no se "ven"; upgrade seria un modelo vision.
+- **Cola de trabajos en main**: voz y pantalla encolan en un `queue.Queue`; el
+  hilo `answer` es el UNICO consumidor y dueno del historial (sin locks). Al
+  historial y al telefono va la version recortada del OCR (150 chars); el OCR
+  completo solo viaja a DeepSeek en su turno.
+- **Seguridad LAN (techo conocido)**: la pagina no tiene auth; cualquiera en
+  la misma WiFi puede ver respuestas y disparar capturas de pantalla. En WiFi
+  domestica se acepta; upgrade barato: token en la URL si se usa en redes
+  ajenas.
 
 ## Gotcha del entorno de desarrollo (Claude Code)
 
@@ -122,9 +139,8 @@ loguea con su tiempo: `[susurro] transcrito en X.Xs: ...`.
    `_END_SILENCE_SECONDS` en `susurro/audio.py` si corta mal las frases.
 2. Ajustar el prompt de sistema (`llm._SYSTEM`) segun la calidad de las
    respuestas.
-3. Opciones extra en la pagina (pausa, regenerar, escribir a mano): SOLO
-   cuando el uso real muestre que hacen falta. La pausa probablemente sea la
-   primera: la musica de fondo dispara transcripciones y gasta API.
+3. Mas opciones en la pagina (regenerar, escribir a mano): SOLO cuando el uso
+   real muestre que hacen falta. Pausa y analizar pantalla ya estan (v1.1).
 
 ## Reglas del usuario (recordatorio)
 

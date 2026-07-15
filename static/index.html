@@ -7,39 +7,69 @@
 <style>
   body { margin: 0; background: #111; color: #eee;
          font: 18px/1.45 system-ui, sans-serif; }
+  header { position: sticky; top: 0; display: flex; gap: .6rem;
+           align-items: center; padding: .6rem 1rem; background: #1b1b1b;
+           border-bottom: 1px solid #333; }
+  button { font: inherit; font-size: .9rem; color: #eee; background: #2a2a2a;
+           border: 1px solid #444; border-radius: .5rem; padding: .45rem .9rem;
+           cursor: pointer; }
+  button:active { background: #3a3a3a; }
+  #pause.on { background: #5c2b29; border-color: #f28b82; color: #f28b82; }
+  #status { color: #888; font-size: .8rem; margin-left: auto; }
   main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
-  #status { color: #888; font-size: .8rem; }
   .q { color: #8ab4f8; margin: 1.2rem 0 .3rem; }
+  .q.pantalla { color: #fdd663; }
   .a { white-space: pre-wrap; }
   .err { color: #f28b82; }
 </style>
 </head>
 <body>
+<header>
+  <button id="pause">Pausar</button>
+  <button id="shot">Analizar pantalla</button>
+  <span id="status">conectando...</span>
+</header>
 <main>
-  <div id="status">conectando...</div>
   <div id="log"></div>
 </main>
 <script>
 const log = document.getElementById("log");
 const status = document.getElementById("status");
+const pauseBtn = document.getElementById("pause");
+const shotBtn = document.getElementById("shot");
+let ws = null;
 let answerEl = null;
 
+pauseBtn.onclick = () => ws && ws.send(JSON.stringify({type: "pause"}));
+shotBtn.onclick = () => {
+  if (!ws) return;
+  ws.send(JSON.stringify({type: "screenshot"}));
+  status.textContent = "analizando pantalla...";
+};
+
 function connect() {
-  const ws = new WebSocket("ws://" + location.host + "/ws");
+  ws = new WebSocket("ws://" + location.host + "/ws");
   ws.onopen = () => { status.textContent = "escuchando"; };
   ws.onclose = () => {
+    ws = null;
     status.textContent = "desconectado, reintentando...";
     setTimeout(connect, 1000);
   };
   ws.onmessage = (m) => {
     const ev = JSON.parse(m.data);
-    if (ev.type === "question") {
+    if (ev.type === "paused") {
+      pauseBtn.textContent = ev.on ? "Reanudar" : "Pausar";
+      pauseBtn.classList.toggle("on", ev.on);
+      status.textContent = ev.on ? "en pausa" : "escuchando";
+    } else if (ev.type === "question") {
       const q = document.createElement("div");
-      q.className = "q";
+      q.className = "q" + (ev.source === "pantalla" ? " pantalla" : "");
       q.textContent = ev.text;
       answerEl = document.createElement("div");
       answerEl.className = "a";
       log.append(q, answerEl);
+      status.textContent = pauseBtn.classList.contains("on")
+        ? "en pausa" : "escuchando";
     } else if (ev.type === "delta" && answerEl) {
       answerEl.textContent += ev.text;
     } else if (ev.type === "error") {
@@ -47,6 +77,7 @@ function connect() {
       e.className = "a err";
       e.textContent = "error: " + ev.text;
       log.append(e);
+      status.textContent = "escuchando";
     }
     window.scrollTo(0, document.body.scrollHeight);
   };

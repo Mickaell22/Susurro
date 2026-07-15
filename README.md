@@ -54,6 +54,8 @@ El entorno objetivo es **Linux compartiendo pantalla completa**. En Linux (X11/P
 - **Respuestas en streaming** — empiezas a leer mientras se genera, latencia realista de 2-4 s
 - **Resiliente** — si PipeWire corta el stream de audio, se relanza solo; el teléfono se reconecta solo
 - **Cero configuración de audio** — autodetecta el monitor del dispositivo de salida por defecto
+- **Botón de pausa** — corta la transcripción y las llamadas a la API (música de fondo, descansos); las frases se descartan sin gastar CPU
+- **Analizar pantalla** — un botón captura la pantalla de la PC, extrae el texto con OCR local (tesseract) y DeepSeek lo analiza: ejercicios, preguntas escritas, código. La imagen nunca sale de tu PC; solo viaja el texto
 
 ---
 
@@ -64,6 +66,7 @@ El entorno objetivo es **Linux compartiendo pantalla completa**. En Linux (X11/P
 | Captura de audio | `parec` (PipeWire/PulseAudio, subprocess) |
 | VAD | Detección por energía RMS + VAD de whisper |
 | STT | `faster-whisper` (CPU, int8) |
+| Pantalla | `import` (ImageMagick) + `tesseract` OCR |
 | LLM | DeepSeek `deepseek-chat` vía `httpx` (streaming SSE) |
 | Servidor | FastAPI + WebSocket (uvicorn) |
 | Cliente | HTML + JavaScript vanilla, un solo archivo |
@@ -79,7 +82,8 @@ Susurro/
 │   ├── audio.py         # captura (parec) + VAD por energía
 │   ├── stt.py           # faster-whisper
 │   ├── llm.py           # DeepSeek streaming + prompt (perfil + historial)
-│   └── server.py        # FastAPI + WebSocket
+│   ├── screen.py        # captura de pantalla + OCR (tesseract)
+│   └── server.py        # FastAPI + WebSocket + comandos del cliente
 ├── static/index.html    # la página del teléfono
 ├── perfil.example.md    # plantilla del perfil       → copiar a perfil.md
 ├── .env.example         # plantilla de configuración → copiar a .env
@@ -98,6 +102,8 @@ cp perfil.example.md perfil.md   # completar con tus datos
 ```
 
 Requiere `parec` y `pactl` (vienen con pipewire-pulse, ya presentes en Kali).
+Para el botón de analizar pantalla: `sudo apt install tesseract-ocr tesseract-ocr-spa`
+(la captura usa `import` de ImageMagick, ya presente en Kali).
 
 ## Uso
 

@@ -1,8 +1,9 @@
-"""Arranque de Susurro: carga config desde .env, lanza el pipeline
-(audio -> STT -> DeepSeek) en un hilo y el servidor web para el telefono."""
+"""Arranque de Susurro: carga config desde .env, lanza los hilos del
+pipeline (escucha y respuesta) y el servidor web para el telefono."""
 
 import asyncio
 import os
+import queue
 import socket
 import sys
 import threading
@@ -13,7 +14,7 @@ from pathlib import Path
 import uvicorn
 from dotenv import load_dotenv
 
-from susurro import audio, llm, server, stt
+from susurro import audio, llm, screen, server, stt
 
 REQUIRED = [
     "DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "DEEPSEEK_MODEL",
@@ -47,35 +48,66 @@ def local_ip() -> str:
             return "127.0.0.1"
 
 
-def pipeline(cfg: dict, profile: str):
+def listen(cfg: dict, jobs: queue.Queue):
+    """Hilo de escucha: audio -> frases -> whisper -> cola de trabajos."""
     device = cfg["audio_device"] or audio.default_monitor()
-    print(f"[susurro] capturando audio de: {device}")
+    print(f"[susurro] capturando audio de: {device}", flush=True)
     model = stt.load_model(cfg["whisper_model"])
-    print("[susurro] whisper cargado, escuchando")
+    print("[susurro] whisper cargado, escuchando", flush=True)
+    for phrase in audio.phrases(device):
+        if server.paused:
+            continue  # se descarta sin transcribir: pausa = cero CPU y API
+        t = time.monotonic()
+        question = stt.transcribe(model, phrase, cfg["whisper_language"])
+        print(f"[susurro] transcrito en {time.monotonic()-t:.1f}s: "
+              f"{question or '(nada)'}", flush=True)
+        if question:
+            jobs.put(("voz", question))
+
+
+def capture_screen(jobs: queue.Queue):
+    """Callback del boton de captura; corre en un hilo propio."""
+    try:
+        text = screen.grab_text()
+    except Exception as e:
+        server.broadcast({"type": "error", "text": str(e)})
+        return
+    if text:
+        jobs.put(("pantalla", text))
+    else:
+        server.broadcast(
+            {"type": "error", "text": "el OCR no encontro texto en la pantalla"}
+        )
+
+
+def answer(cfg: dict, profile: str, jobs: queue.Queue):
+    """Hilo de respuesta: unico consumidor de la cola y dueno del historial."""
     history = deque(maxlen=int(cfg["history_max_turns"]))
     llm_cfg = {
         "api_key": cfg["deepseek_api_key"],
         "base_url": cfg["deepseek_base_url"],
         "model": cfg["deepseek_model"],
     }
-    for phrase in audio.phrases(device):
-        t = time.monotonic()
-        question = stt.transcribe(model, phrase, cfg["whisper_language"])
-        print(f"[susurro] transcrito en {time.monotonic()-t:.1f}s: "
-              f"{question or '(nada)'}", flush=True)
-        if not question:
-            continue
-        server.broadcast({"type": "question", "text": question})
-        answer = ""
+    while True:
+        source, text = jobs.get()
+        if source == "pantalla":
+            # ponytail: al telefono y al historial va la version recortada;
+            # el OCR completo solo viaja a DeepSeek en este turno
+            shown = "[pantalla] " + " ".join(text.split())[:150]
+            prompt = llm.SCREEN_PREFIX + text
+        else:
+            shown = prompt = text
+        server.broadcast({"type": "question", "text": shown, "source": source})
+        reply = ""
         try:
-            for delta in llm.stream_answer(question, profile, history, llm_cfg):
-                answer += delta
+            for delta in llm.stream_answer(prompt, profile, history, llm_cfg):
+                reply += delta
                 server.broadcast({"type": "delta", "text": delta})
         except Exception as e:
             server.broadcast({"type": "error", "text": str(e)})
             continue
         server.broadcast({"type": "done"})
-        history.append((question, answer))
+        history.append((shown, reply))
 
 
 def main():
@@ -87,16 +119,19 @@ def main():
             f"{profile_path} y completalo con tus datos."
         )
     profile = profile_path.read_text()
+    jobs = queue.Queue()
+    server.on_screenshot = lambda: capture_screen(jobs)
 
     @server.app.on_event("startup")
     async def start():
         server.loop = asyncio.get_running_loop()
+        threading.Thread(target=listen, args=(cfg, jobs), daemon=True).start()
         threading.Thread(
-            target=pipeline, args=(cfg, profile), daemon=True
+            target=answer, args=(cfg, profile, jobs), daemon=True
         ).start()
 
     print(f"[susurro] abri en el telefono: "
-          f"http://{local_ip()}:{cfg['server_port']}")
+          f"http://{local_ip()}:{cfg['server_port']}", flush=True)
     uvicorn.run(
         server.app, host=cfg["server_host"], port=int(cfg["server_port"]),
         log_level="warning",

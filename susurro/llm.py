@@ -5,6 +5,13 @@ import json
 
 import httpx
 
+SCREEN_PREFIX = (
+    "Esto no es una pregunta hablada: es texto extraido por OCR de la "
+    "pantalla del candidato, puede venir desordenado o con errores. "
+    "Identifica que es (pregunta, ejercicio, codigo, formulario) y responde "
+    "con la ayuda mas directa posible: la solucion o la respuesta.\n\n"
+)
+
 _SYSTEM = (
     "Sos el candidato en una entrevista de trabajo. Te llega lo que acaba de "
     "decir el entrevistador (transcripcion automatica, puede traer errores). "

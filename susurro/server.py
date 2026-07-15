@@ -1,7 +1,10 @@
-"""FastAPI + WebSocket: sirve static/index.html y empuja al telefono la
-pregunta transcrita y la respuesta en streaming."""
+"""FastAPI + WebSocket: sirve static/index.html, empuja al telefono la
+pregunta transcrita y la respuesta en streaming, y recibe comandos del
+cliente (pausa, captura de pantalla)."""
 
 import asyncio
+import json
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -9,6 +12,8 @@ from fastapi.responses import FileResponse
 
 app = FastAPI()
 loop: asyncio.AbstractEventLoop | None = None  # lo setea main.py al arrancar
+paused = False
+on_screenshot = None  # callback (sincrono) que setea main.py
 _clients: set[WebSocket] = set()
 
 _INDEX = Path(__file__).resolve().parent.parent / "static" / "index.html"
@@ -21,18 +26,32 @@ async def index():
 
 @app.websocket("/ws")
 async def ws(sock: WebSocket):
+    global paused
     await sock.accept()
     _clients.add(sock)
+    await sock.send_json({"type": "paused", "on": paused})
     try:
         while True:
-            await sock.receive_text()  # no se espera input; mantiene la conexion
+            raw = await sock.receive_text()
+            try:
+                cmd = json.loads(raw).get("type")
+            except (ValueError, AttributeError):
+                continue  # comando malformado: se ignora
+            if cmd == "pause":
+                paused = not paused
+                print(f"[susurro] {'pausado' if paused else 'reanudado'}",
+                      flush=True)
+                await _send_all({"type": "paused", "on": paused})
+            elif cmd == "screenshot" and on_screenshot:
+                # hilo aparte: captura + OCR bloquean y esto es el event loop
+                threading.Thread(target=on_screenshot, daemon=True).start()
     except WebSocketDisconnect:
         _clients.discard(sock)
 
 
 def broadcast(event: dict):
     """Envia un evento a todos los telefonos conectados. Thread-safe:
-    se llama desde el hilo del pipeline."""
+    se llama desde los hilos del pipeline."""
     asyncio.run_coroutine_threadsafe(_send_all(event), loop)
 
 
