@@ -6,6 +6,7 @@ import os
 import socket
 import sys
 import threading
+import time
 from collections import deque
 from pathlib import Path
 
@@ -58,8 +59,10 @@ def pipeline(cfg: dict, profile: str):
         "model": cfg["deepseek_model"],
     }
     for phrase in audio.phrases(device):
+        t = time.monotonic()
         question = stt.transcribe(model, phrase, cfg["whisper_language"])
-        print(f"[susurro] transcrito: {question or '(nada)'}", flush=True)
+        print(f"[susurro] transcrito en {time.monotonic()-t:.1f}s: "
+              f"{question or '(nada)'}", flush=True)
         if not question:
             continue
         server.broadcast({"type": "question", "text": question})
