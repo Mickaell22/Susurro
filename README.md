@@ -1,62 +1,103 @@
 # Susurro
 
-Asistente discreto en tiempo real para entrevistas/reuniones. Escucha el audio
-del sistema (lo que dice el entrevistador), lo transcribe localmente, lo
-combina con tu perfil y el historial de la conversacion, y genera respuestas
-con DeepSeek que ves en tu telefono.
+Asistente discreto en tiempo real para entrevistas. Escucha el audio del sistema (la voz del entrevistador), lo transcribe localmente con Whisper, arma el contexto con tu perfil y el historial de la conversación, y genera con DeepSeek la respuesta que ves en tu teléfono — invisible en la pantalla compartida.
 
-La gracia frente a un guion estatico: el contexto es **dinamico**. Ademas de tu
-perfil fijo, mantiene el historial rodante de la entrevista (lo preguntado y lo
-respondido) para que cada respuesta sea coherente con lo ya dicho.
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![faster-whisper](https://img.shields.io/badge/faster--whisper-STT%20local-00A67E?style=for-the-badge)
+![DeepSeek](https://img.shields.io/badge/DeepSeek-FF6F00?style=for-the-badge&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-PipeWire-FCC624?style=for-the-badge&logo=linux&logoColor=black)
 
-## Restriccion importante (Linux + pantalla completa)
+---
 
-El entorno objetivo es **Linux (Kali)** compartiendo **pantalla completa**.
+## Pipeline
 
-En Linux (X11/PipeWire) **no existe** una API para marcar una ventana como
-"no capturable" (Windows y macOS si la tienen). Al compartir toda la pantalla
-se captura el framebuffer completo: cualquier overlay/ventana/burbuja en esa
-pantalla **aparece si o si** en la comparticion. Por eso Susurro NO usa un
-overlay sobre el escritorio.
+```
+  audio del       +---------+    +-----------+    +----------------+    +---------------+    +-----------+
+  sistema ------->| parec   |--->| VAD       |--->| faster-whisper |--->| DeepSeek      |--->| telefono  |
+  (entrevistador) | monitor |    | (energia) |    | STT local      |    | deepseek-chat |    | WebSocket |
+                  +---------+    +-----------+    +----------------+    +---------------+    +-----------+
+                       |               |                  |                     |                   |
+                  captura lo      corta frases       transcribe          perfil fijo +        pregunta y
+                  que suena en    completas por      offline en CPU      historial rodante,   respuesta en
+                  los parlantes   silencios          (es/en auto)        streaming            streaming
+```
 
-La salida es **una pagina web local** y vos elegis donde abrirla:
+---
 
-- **Telefono** (recomendado): por WiFi local; funciona con un solo monitor y
-  pantalla completa compartida.
-- **Segundo monitor**: compartis solo el monitor 1 y abris la pagina en el 2.
-- **Misma pantalla**: solo si en la reunion compartis una ventana especifica
-  en vez de la pantalla completa.
+## ¿Cómo funciona?
 
-## Como funciona
+1. `parec` captura el **monitor source** de PipeWire/PulseAudio: todo lo que suena por tus parlantes o auriculares (la voz del entrevistador en la videollamada)
+2. Un **VAD por energía** corta el stream en frases completas, descartando silencios y ruidos sueltos
+3. **faster-whisper** transcribe cada frase localmente (offline, gratis, sin enviar tu audio a nadie)
+4. La pregunta se combina con tu **perfil** (`perfil.md`) y el **historial rodante** de la entrevista: cada respuesta es coherente con lo ya dicho, no un guión estático
+5. **DeepSeek** (`deepseek-chat`) genera la respuesta en streaming, en el idioma en que preguntó el entrevistador
+6. **FastAPI + WebSocket** empujan pregunta y respuesta a una página que abres en el teléfono por WiFi local
 
-Un solo proceso Python en la PC:
+---
 
-1. **Captura**: `parec` lee el monitor source de PipeWire/PulseAudio (lo que
-   suena por parlantes/auriculares). Autodetecta el monitor del sink por
-   defecto, o usa `AUDIO_DEVICE`.
-2. **VAD**: deteccion de frases por energia; se procesan frases completas,
-   no ruido continuo.
-3. **STT**: `faster-whisper` local (offline, gratis), CPU int8.
-4. **Contexto**: perfil editable (`perfil.md`) + historial rodante de la
-   entrevista.
-5. **LLM**: DeepSeek (`deepseek-chat`, endpoint compatible OpenAI) con
-   streaming. `deepseek-reasoner` no sirve para vivo: es lento.
-6. **Salida**: FastAPI + WebSocket sirven `static/index.html`; el telefono
-   muestra la pregunta transcrita y la respuesta en streaming.
+## ¿Por qué al teléfono y no en pantalla?
 
-Latencia realista: ~2-4 s (el cuello es el STT local en CPU).
+El entorno objetivo es **Linux compartiendo pantalla completa**. En Linux (X11/PipeWire) no existe API para excluir una ventana de la captura (Windows y macOS sí la tienen): cualquier overlay aparece sí o sí en la compartición. La salida es una página web local y tú eliges dónde abrirla:
 
-## Instalacion
+- **Teléfono** (recomendado) — por WiFi local; funciona con un solo monitor y pantalla completa compartida
+- **Segundo monitor** — compartes solo el monitor 1 y abres la página en el 2
+- **Misma pantalla** — solo si compartes una ventana específica en vez de la pantalla completa
+
+---
+
+## Funcionalidades
+
+- **Contexto dinámico** — perfil fijo + historial rodante de la entrevista; las respuestas recuerdan lo ya conversado
+- **Transcripción 100% local** — el audio nunca sale de tu PC; a DeepSeek solo viaja texto
+- **Bilingüe** — autodetecta el idioma de la pregunta y responde en ese idioma (español o inglés)
+- **Respuestas en streaming** — empiezas a leer mientras se genera, latencia realista de 2-4 s
+- **Resiliente** — si PipeWire corta el stream de audio, se relanza solo; el teléfono se reconecta solo
+- **Cero configuración de audio** — autodetecta el monitor del dispositivo de salida por defecto
+
+---
+
+## Stack
+
+| Capa | Tecnología |
+|------|-----------|
+| Captura de audio | `parec` (PipeWire/PulseAudio, subprocess) |
+| VAD | Detección por energía RMS + VAD de whisper |
+| STT | `faster-whisper` (CPU, int8) |
+| LLM | DeepSeek `deepseek-chat` vía `httpx` (streaming SSE) |
+| Servidor | FastAPI + WebSocket (uvicorn) |
+| Cliente | HTML + JavaScript vanilla, un solo archivo |
+
+---
+
+## Estructura
+
+```
+Susurro/
+├── main.py              # entrada: config, hilo del pipeline y servidor
+├── susurro/
+│   ├── audio.py         # captura (parec) + VAD por energía
+│   ├── stt.py           # faster-whisper
+│   ├── llm.py           # DeepSeek streaming + prompt (perfil + historial)
+│   └── server.py        # FastAPI + WebSocket
+├── static/index.html    # la página del teléfono
+├── perfil.example.md    # plantilla del perfil       → copiar a perfil.md
+├── .env.example         # plantilla de configuración → copiar a .env
+└── test_susurro.py      # self-check (VAD + parseo SSE)
+```
+
+---
+
+## Instalación
 
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp .env.example .env        # completar DEEPSEEK_API_KEY
+cp .env.example .env             # completar DEEPSEEK_API_KEY
 cp perfil.example.md perfil.md   # completar con tus datos
 ```
 
-Requiere `parec` y `pactl` (vienen con pipewire-pulse/pulseaudio, ya
-presentes en Kali).
+Requiere `parec` y `pactl` (vienen con pipewire-pulse, ya presentes en Kali).
 
 ## Uso
 
@@ -64,40 +105,25 @@ presentes en Kali).
 .venv/bin/python main.py
 ```
 
-Al arrancar imprime la URL (`http://<ip-de-la-pc>:8000`): abrila en el
-navegador del telefono, conectado a la misma WiFi. La primera vez descarga el
-modelo de whisper (tarda un rato).
+Al arrancar imprime la URL (`http://<ip-de-la-pc>:8000`): ábrela en el navegador del teléfono conectado a la misma WiFi. La primera vez descarga el modelo de whisper.
 
-## Configuracion (.env)
+---
 
-| Variable | Que es |
-| --- | --- |
+## Configuración (.env)
+
+| Variable | Qué es |
+|----------|--------|
 | `DEEPSEEK_API_KEY` | API key de DeepSeek (platform.deepseek.com) |
 | `DEEPSEEK_BASE_URL` | Endpoint de la API |
-| `DEEPSEEK_MODEL` | Modelo (deepseek-chat) |
-| `WHISPER_MODEL` | Tamano de faster-whisper: tiny / base / small |
-| `WHISPER_LANGUAGE` | Idioma de la entrevista (vacio = autodetectar) |
-| `AUDIO_DEVICE` | Monitor source; vacio = autodetectar |
-| `SERVER_HOST` / `SERVER_PORT` | Donde escucha el servidor web |
+| `DEEPSEEK_MODEL` | Modelo (`deepseek-chat`) |
+| `WHISPER_MODEL` | Tamaño de faster-whisper: `tiny` / `base` / `small` |
+| `WHISPER_LANGUAGE` | Idioma del STT; vacío = autodetectar (recomendado) |
+| `AUDIO_DEVICE` | Monitor source; vacío = autodetectar |
+| `SERVER_HOST` / `SERVER_PORT` | Dónde escucha el servidor web |
 | `PROFILE_PATH` | Ruta al perfil del usuario |
 | `HISTORY_MAX_TURNS` | Tope del historial rodante |
 
-`.env` y `perfil.md` estan en `.gitignore`: contienen tu API key y tus datos
-personales.
-
-## Estructura
-
-```
-main.py              entrada: config, hilo del pipeline y servidor
-susurro/
-  audio.py           captura (parec) + VAD por energia
-  stt.py             faster-whisper
-  llm.py             DeepSeek streaming + prompt (perfil + historial)
-  server.py          FastAPI + WebSocket
-static/index.html    la pagina del telefono
-perfil.example.md    plantilla del perfil
-test_susurro.py      self-check (python3 test_susurro.py)
-```
+`.env` y `perfil.md` están en `.gitignore`: contienen tu API key y tus datos personales.
 
 ## Test
 
@@ -105,5 +131,4 @@ test_susurro.py      self-check (python3 test_susurro.py)
 python3 test_susurro.py
 ```
 
-Chequea la segmentacion por silencio (VAD) y el parseo del streaming SSE,
-que es la logica no trivial del proyecto.
+Self-check de la segmentación por silencio (VAD) y del parseo del streaming SSE, la lógica no trivial del proyecto.
