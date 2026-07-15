@@ -107,6 +107,15 @@ pasa). Para simular voz en pruebas: `spd-say` (instalado).
   `.gitignore` y ya existen en la maquina.
 - El modelo whisper `small` esta cacheado en `/home/mickaell/.cache/huggingface`.
 
+## Latencia medida (2026-07-15, CPU del usuario)
+
+Desglose por frase: ~0.8 s del VAD (espera de fin de frase) + STT + ~0.9 s
+primer token de DeepSeek. STT para 8 s de audio: `small` 2.0 s, `base` 1.0 s,
+`tiny` 0.4 s. El cuello es el STT local, NO DeepSeek. El usuario usa `base`
+en su `.env` (mas errores de transcripcion que `small`; si molestan, volver a
+`small`). `beam_size` no movio la aguja en esta CPU. Cada transcripcion se
+loguea con su tiempo: `[susurro] transcrito en X.Xs: ...`.
+
 ## Proximos pasos
 
 1. Prueba en videollamada real y calibrar `_SILENCE_RMS` /
