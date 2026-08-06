@@ -5,10 +5,14 @@ invariantes, no un changelog.
 
 ## Que es
 
-Asistente en tiempo real para entrevistas. Captura el audio del sistema (voz del
-entrevistador), transcribe, arma un prompt con el perfil del usuario + historial
+Apuntador en tiempo real de proposito general. Captura el audio del sistema (voz
+del interlocutor), transcribe, arma un prompt con el **tema activo** + historial
 de la conversacion, y genera respuestas con DeepSeek. La salida NO va sobre la
 pantalla compartida (ver invariante de Linux abajo).
+
+Nacio enfocado a entrevistas de trabajo, pero desde v1.2 el caso de uso es
+generico: el escenario (entrevista, defensa de tesis, examen, reunion) lo define
+el tema, no el codigo.
 
 Es un proyecto NUEVO y aparte. No confundir con "Respondon" (app movil del mismo
 usuario, sin relacion): esa sesion se inicio en la carpeta de Respondon por
@@ -28,15 +32,20 @@ error. Susurro es de escritorio.
   `deepseek-reasoner` (lento). Endpoint compatible OpenAI:
   `https://api.deepseek.com`.
 - **Nada hardcodeado.** API key y config van en `.env` (con `.env.example` de
-  plantilla, `.env` en `.gitignore`). El perfil del usuario tampoco se hardcodea
-  en el codigo: va en un archivo de datos editable.
-- **Contexto dinamico = perfil fijo + historial rodante de la entrevista.** Ese
-  es el diferencial pedido frente al guion estatico.
+  plantilla, `.env` en `.gitignore`). Los datos del usuario tampoco se
+  hardcodean: van en archivos de datos editables (`temas/*.md`).
+- **Contexto dinamico = tema activo + historial rodante.** Ese es el
+  diferencial pedido frente al guion estatico.
+- **El rol NO se hardcodea en el prompt.** `llm._SYSTEM` describe la tarea
+  generica (apuntar en primera persona lo que hay que decir) y cierra con "si
+  el contexto define un rol o un estilo, esas instrucciones mandan". El "sos el
+  candidato en una entrevista" ahora lo pone el usuario en su tema. No volver a
+  meter un escenario concreto en `_SYSTEM`.
 
 ## Arquitectura acordada
 
 Un proceso Python headless: captura audio (monitor de PipeWire/PulseAudio) ->
-VAD -> STT (faster-whisper) -> prompt (perfil + historial) -> DeepSeek
+VAD -> STT (faster-whisper) -> prompt (tema + historial) -> DeepSeek
 (`deepseek-chat`, streaming) -> salida por FastAPI + WebSocket a una pagina que
 se abre en el telefono. Detalle completo en README.md.
 
@@ -87,9 +96,10 @@ DESPUES, segun el uso real. v1 = pregunta transcrita + respuesta en streaming
   poner `en` (o vacio = autodetectar) en `.env`, si no whisper fuerza espanol.
 - **Botones (v1.1)**: pausa, analizar pantalla y agregar contexto. El cliente
   manda comandos por el MISMO WebSocket
-  (`{type: pause|screenshot|context}`); el server responde con
-  `{type: paused, on: bool}` / `{type: context, text}` para sincronizar
-  todos los clientes.
+  (`{type: pause|screenshot|context|tema}`); el server responde con
+  `{type: paused, on: bool}` / `{type: context, text}` / `{type: tema, name}`
+  para sincronizar todos los clientes. Al conectar manda ademas
+  `{type: temas, list, current}` para poblar el selector.
 - **Contexto en vivo = `server.notes`** (lista en memoria, solo dura la
   sesion): se inyecta al final del system prompt en cada llamada. Un append
   desde el event loop y lectura desde el hilo answer; sin lock (GIL alcanza
@@ -104,6 +114,16 @@ DESPUES, segun el uso real. v1 = pregunta transcrita + respuesta en streaming
   hilo `answer` es el UNICO consumidor y dueno del historial (sin locks). Al
   historial y al telefono va la version recortada del OCR (150 chars); el OCR
   completo solo viaja a DeepSeek en su turno.
+- **Temas (v1.2)**: `susurro/temas.py`, un `.md` por tema en `TEMAS_DIR`. El
+  nombre del tema es el nombre del archivo sin extension; el archivo entero se
+  inyecta como contexto. `temas.load()` valida el nombre contra `temas.names()`
+  en vez de armar la ruta a mano: el nombre viene del WebSocket, que no tiene
+  auth (corta `../` y rutas absolutas). No cambiar por un `Path / name`.
+- **El tema se relee en CADA turno** (`main.answer`), no se cachea: son unos KB
+  frente a una llamada a DeepSeek, permite editar el `.md` en caliente y evita
+  sincronizar el hilo de respuesta con el del servidor. `server.tema` es un str
+  compartido (mismo patron que `server.paused`); cuando cambia, el hilo de
+  respuesta limpia el historial: tema nuevo = conversacion nueva.
 - **Seguridad LAN (techo conocido)**: la pagina no tiene auth; cualquiera en
   la misma WiFi puede ver respuestas y disparar capturas de pantalla. En WiFi
   domestica se acepta; upgrade barato: token en la URL si se usa en redes
@@ -125,9 +145,11 @@ pasa). Para simular voz en pruebas: `spd-say` (instalado).
 - v1 completa y probada end-to-end con audio real del sistema: captura ->
   VAD -> whisper -> DeepSeek -> WebSocket, todos los eventos llegando al
   cliente. Falta solo la prueba en una videollamada real.
-- `perfil.md` (real, armado desde ApplyJob/profile: cv.md + story_bank.md) y
-  `.env` (con API key temporal que el usuario dijo que va a revocar) estan en
-  `.gitignore` y ya existen en la maquina.
+- v1.2: temas. El viejo `perfil.md` se movio a `temas/cv.md` (mismo contenido,
+  armado desde ApplyJob/profile: cv.md + story_bank.md) y `perfil.example.md`
+  paso a ser `tema.example.md`. `temas/` y `.env` (con API key temporal que el
+  usuario dijo que va a revocar) estan en `.gitignore` y ya existen en la
+  maquina. Falta que el usuario escriba sus otros temas (tesis, etc.).
 - El modelo whisper `small` esta cacheado en `/home/mickaell/.cache/huggingface`.
 
 ## Latencia medida (2026-07-15, CPU del usuario)
@@ -144,7 +166,7 @@ loguea con su tiempo: `[susurro] transcrito en X.Xs: ...`.
 1. Prueba en videollamada real y calibrar `_SILENCE_RMS` /
    `_END_SILENCE_SECONDS` en `susurro/audio.py` si corta mal las frases.
 2. Ajustar el prompt de sistema (`llm._SYSTEM`) segun la calidad de las
-   respuestas.
+   respuestas, manteniendolo generico (el escenario va en el tema).
 3. Mas opciones en la pagina (regenerar, escribir a mano): SOLO cuando el uso
    real muestre que hacen falta. Pausa y analizar pantalla ya estan (v1.1).
 

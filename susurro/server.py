@@ -1,6 +1,6 @@
 """FastAPI + WebSocket: sirve static/index.html, empuja al telefono la
 pregunta transcrita y la respuesta en streaming, y recibe comandos del
-cliente (pausa, captura de pantalla)."""
+cliente (pausa, captura de pantalla, cambio de tema)."""
 
 import asyncio
 import json
@@ -10,10 +10,14 @@ from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
+from susurro import temas
+
 app = FastAPI()
 loop: asyncio.AbstractEventLoop | None = None  # lo setea main.py al arrancar
 paused = False
 notes: list[str] = []  # contexto agregado desde la pagina durante la sesion
+temas_dir = ""  # lo setea main.py desde .env
+tema = ""  # tema activo; el hilo de respuesta lo lee en cada turno
 on_screenshot = None  # callback (sincrono) que setea main.py
 _clients: set[WebSocket] = set()
 
@@ -27,10 +31,13 @@ async def index():
 
 @app.websocket("/ws")
 async def ws(sock: WebSocket):
-    global paused
+    global paused, tema
     await sock.accept()
     _clients.add(sock)
     await sock.send_json({"type": "paused", "on": paused})
+    await sock.send_json(
+        {"type": "temas", "list": temas.names(temas_dir), "current": tema}
+    )
     try:
         while True:
             raw = await sock.receive_text()
@@ -50,6 +57,12 @@ async def ws(sock: WebSocket):
                 print(f"[susurro] {'pausado' if paused else 'reanudado'}",
                       flush=True)
                 await _send_all({"type": "paused", "on": paused})
+            elif cmd == "tema":
+                name = str(msg.get("name", ""))
+                if name in temas.names(temas_dir) and name != tema:
+                    tema = name
+                    print(f"[susurro] tema activo: {name}", flush=True)
+                    await _send_all({"type": "tema", "name": name})
             elif cmd == "screenshot" and on_screenshot:
                 # hilo aparte: captura + OCR bloquean y esto es el event loop
                 threading.Thread(target=on_screenshot, daemon=True).start()

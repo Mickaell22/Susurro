@@ -1,6 +1,6 @@
 # Secretos y datos personales
 .env
-perfil.md
+temas/
 
 # Python
 __pycache__/

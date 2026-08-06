@@ -1,6 +1,6 @@
 # Susurro
 
-Asistente discreto en tiempo real para entrevistas. Escucha el audio del sistema (la voz del entrevistador), lo transcribe localmente con Whisper, arma el contexto con tu perfil y el historial de la conversación, y genera con DeepSeek la respuesta que ves en tu teléfono — invisible en la pantalla compartida.
+Apuntador discreto en tiempo real. Escucha el audio del sistema (la voz de quien te habla), lo transcribe localmente con Whisper, arma el contexto con el **tema activo** (tu CV, tu tesis, la materia de un examen…) y el historial de la conversación, y genera con DeepSeek la respuesta que ves en tu teléfono — invisible en la pantalla compartida.
 
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![faster-whisper](https://img.shields.io/badge/faster--whisper-STT%20local-00A67E?style=for-the-badge)
@@ -15,10 +15,10 @@ Asistente discreto en tiempo real para entrevistas. Escucha el audio del sistema
 ```
   audio del       +---------+    +-----------+    +----------------+    +---------------+    +-----------+
   sistema ------->| parec   |--->| VAD       |--->| faster-whisper |--->| DeepSeek      |--->| telefono  |
-  (entrevistador) | monitor |    | (energia) |    | STT local      |    | deepseek-chat |    | WebSocket |
+  (interlocutor)  | monitor |    | (energia) |    | STT local      |    | deepseek-chat |    | WebSocket |
                   +---------+    +-----------+    +----------------+    +---------------+    +-----------+
                        |               |                  |                     |                   |
-                  captura lo      corta frases       transcribe          perfil fijo +        pregunta y
+                  captura lo      corta frases       transcribe          tema activo +        pregunta y
                   que suena en    completas por      offline en CPU      historial rodante,   respuesta en
                   los parlantes   silencios          (es/en auto)        streaming            streaming
 ```
@@ -27,11 +27,11 @@ Asistente discreto en tiempo real para entrevistas. Escucha el audio del sistema
 
 ## ¿Cómo funciona?
 
-1. `parec` captura el **monitor source** de PipeWire/PulseAudio: todo lo que suena por tus parlantes o auriculares (la voz del entrevistador en la videollamada)
+1. `parec` captura el **monitor source** de PipeWire/PulseAudio: todo lo que suena por tus parlantes o auriculares (la voz del otro en la videollamada)
 2. Un **VAD por energía** corta el stream en frases completas, descartando silencios y ruidos sueltos
 3. **faster-whisper** transcribe cada frase localmente (offline, gratis, sin enviar tu audio a nadie)
-4. La pregunta se combina con tu **perfil** (`perfil.md`) y el **historial rodante** de la entrevista: cada respuesta es coherente con lo ya dicho, no un guión estático
-5. **DeepSeek** (`deepseek-chat`) genera la respuesta en streaming, en el idioma en que preguntó el entrevistador
+4. La pregunta se combina con el **tema activo** (un `.md` de `temas/`) y el **historial rodante** de la conversación: cada respuesta es coherente con lo ya dicho, no un guión estático
+5. **DeepSeek** (`deepseek-chat`) genera la respuesta en streaming, en el idioma en que te preguntaron
 6. **FastAPI + WebSocket** empujan pregunta y respuesta a una página que abres en el teléfono por WiFi local
 
 ---
@@ -48,7 +48,8 @@ El entorno objetivo es **Linux compartiendo pantalla completa**. En Linux (X11/P
 
 ## Funcionalidades
 
-- **Contexto dinámico** — perfil fijo + historial rodante de la entrevista; las respuestas recuerdan lo ya conversado
+- **Temas intercambiables** — un `.md` por contexto en `temas/` (tu CV para una entrevista, tu tesis para la defensa, el temario de un examen, un proyecto para una reunión). Se cambia desde el selector del teléfono sin reiniciar, y el archivo se relee en cada pregunta: puedes editarlo con Susurro corriendo
+- **Contexto dinámico** — tema activo + historial rodante de la conversación; las respuestas recuerdan lo ya conversado (cambiar de tema arranca historial limpio)
 - **Transcripción 100% local** — el audio nunca sale de tu PC; a DeepSeek solo viaja texto
 - **Bilingüe** — autodetecta el idioma de la pregunta y responde en ese idioma (español o inglés)
 - **Respuestas en streaming** — empiezas a leer mientras se genera, latencia realista de 2-4 s
@@ -56,7 +57,7 @@ El entorno objetivo es **Linux compartiendo pantalla completa**. En Linux (X11/P
 - **Cero configuración de audio** — autodetecta el monitor del dispositivo de salida por defecto
 - **Botón de pausa** — corta la transcripción y las llamadas a la API (música de fondo, descansos); las frases se descartan sin gastar CPU
 - **Analizar pantalla** — un botón captura la pantalla de la PC, extrae el texto con OCR local (tesseract) y DeepSeek lo analiza: ejercicios, preguntas escritas, código. La imagen nunca sale de tu PC; solo viaja el texto
-- **Agregar contexto** — escribes notas desde el teléfono durante la entrevista ("puedo empezar el lunes", "el puesto es backend Django") y las respuestas las tienen en cuenta de ahí en adelante
+- **Agregar contexto** — escribes notas desde el teléfono durante la sesión ("puedo empezar el lunes", "el puesto es backend Django") y las respuestas las tienen en cuenta de ahí en adelante
 
 ---
 
@@ -82,13 +83,15 @@ Susurro/
 ├── susurro/
 │   ├── audio.py         # captura (parec) + VAD por energía
 │   ├── stt.py           # faster-whisper
-│   ├── llm.py           # DeepSeek streaming + prompt (perfil + historial)
+│   ├── llm.py           # DeepSeek streaming + prompt (tema + historial)
 │   ├── screen.py        # captura de pantalla + OCR (tesseract)
+│   ├── temas.py         # listado y carga de los .md de temas/
 │   └── server.py        # FastAPI + WebSocket + comandos del cliente
 ├── static/index.html    # la página del teléfono
-├── perfil.example.md    # plantilla del perfil       → copiar a perfil.md
-├── .env.example         # plantilla de configuración → copiar a .env
-└── test_susurro.py      # self-check (VAD + parseo SSE)
+├── temas/               # un .md por tema (cv.md, tesis.md…)  → en .gitignore
+├── tema.example.md      # plantilla de tema           → copiar a temas/<nombre>.md
+├── .env.example         # plantilla de configuración  → copiar a .env
+└── test_susurro.py      # self-check (VAD + parseo SSE + temas)
 ```
 
 ---
@@ -98,9 +101,12 @@ Susurro/
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp .env.example .env             # completar DEEPSEEK_API_KEY
-cp perfil.example.md perfil.md   # completar con tus datos
+cp .env.example .env                  # completar DEEPSEEK_API_KEY
+mkdir -p temas
+cp tema.example.md temas/cv.md        # completar con el contexto de ese tema
 ```
+
+Cada `.md` que pongas en `temas/` aparece como opción en el selector de la página; el nombre del archivo es el nombre del tema.
 
 Requiere `parec` y `pactl` (vienen con pipewire-pulse, ya presentes en Kali).
 Para el botón de analizar pantalla: `sudo apt install tesseract-ocr tesseract-ocr-spa`
@@ -127,10 +133,11 @@ Al arrancar imprime la URL (`http://<ip-de-la-pc>:8000`): ábrela en el navegado
 | `WHISPER_LANGUAGE` | Idioma del STT; vacío = autodetectar (recomendado) |
 | `AUDIO_DEVICE` | Monitor source; vacío = autodetectar |
 | `SERVER_HOST` / `SERVER_PORT` | Dónde escucha el servidor web |
-| `PROFILE_PATH` | Ruta al perfil del usuario |
+| `TEMAS_DIR` | Carpeta con los `.md` de temas |
+| `TEMA` | Tema activo al arrancar; vacío = el primero alfabéticamente |
 | `HISTORY_MAX_TURNS` | Tope del historial rodante |
 
-`.env` y `perfil.md` están en `.gitignore`: contienen tu API key y tus datos personales.
+`.env` y `temas/` están en `.gitignore`: contienen tu API key y tus datos personales.
 
 ## Test
 
@@ -138,4 +145,4 @@ Al arrancar imprime la URL (`http://<ip-de-la-pc>:8000`): ábrela en el navegado
 python3 test_susurro.py
 ```
 
-Self-check de la segmentación por silencio (VAD) y del parseo del streaming SSE, la lógica no trivial del proyecto.
+Self-check de la segmentación por silencio (VAD), del parseo del streaming SSE y de la validación de nombres de tema (llegan del cliente), la lógica no trivial del proyecto.

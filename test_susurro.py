@@ -1,8 +1,13 @@
-"""Self-check de la logica no trivial (VAD por energia y parseo SSE).
+"""Self-check de la logica no trivial (VAD por energia, parseo SSE y la
+validacion de nombres de tema, que llegan del cliente).
 Correr: python3 test_susurro.py. Sin frameworks, solo asserts."""
+
+import tempfile
+from pathlib import Path
 
 import numpy as np
 
+from susurro import temas
 from susurro.audio import SAMPLE_RATE, _segment
 from susurro.llm import parse_sse_line
 
@@ -41,4 +46,19 @@ assert parse_sse_line(": keep-alive") == ""
 assert parse_sse_line('data: {"choices":[]}') == ""
 assert parse_sse_line('data: {"choices":[{"delta":{}}]}') == ""
 
-print("OK: VAD y parseo SSE pasan todos los checks")
+# temas: listado por nombre de archivo y rechazo de nombres que no son temas
+with tempfile.TemporaryDirectory() as d:
+    (Path(d) / "tesis.md").write_text("contenido tesis")
+    (Path(d) / "cv.md").write_text("contenido cv")
+    (Path(d) / "notas.txt").write_text("no es un tema")
+    assert temas.names(d) == ["cv", "tesis"]
+    assert temas.load(d, "cv") == "contenido cv"
+    for malo in ("../.env", "/etc/passwd", "notas", "cv.md", ""):
+        try:
+            temas.load(d, malo)
+        except ValueError:
+            continue
+        raise AssertionError(f"deberia rechazar el tema {malo!r}")
+    assert temas.names(d + "/no-existe") == []
+
+print("OK: VAD, parseo SSE y temas pasan todos los checks")
