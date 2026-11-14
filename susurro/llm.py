@@ -1,4 +1,4 @@
-"""Cliente DeepSeek (deepseek-chat, streaming, endpoint compatible OpenAI)
+"""Cliente DeepSeek (deepseek-flash, streaming, endpoint compatible OpenAI)
 y armado del prompt: contexto del tema activo + historial rodante."""
 
 import json

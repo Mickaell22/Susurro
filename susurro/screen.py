@@ -1,6 +1,6 @@
 """Captura de pantalla + OCR local con tesseract: devuelve el texto visible.
 
-deepseek-chat NO acepta imagenes; por eso la pantalla se convierte a texto
+deepseek-flash NO acepta imagenes; por eso la pantalla se convierte a texto
 antes de mandarla al LLM (mismo patron que Respondon con ML Kit)."""
 
 import os

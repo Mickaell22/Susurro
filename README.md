@@ -15,7 +15,7 @@ Apuntador discreto en tiempo real. Escucha el audio del sistema (la voz de quien
 ```
   audio del       +---------+    +-----------+    +----------------+    +---------------+    +-----------+
   sistema ------->| parec   |--->| VAD       |--->| faster-whisper |--->| DeepSeek      |--->| telefono  |
-  (interlocutor)  | monitor |    | (energia) |    | STT local      |    | deepseek-chat |    | WebSocket |
+  (interlocutor)  | monitor |    | (energia) |    | STT local      |    |deepseek-flash |    | WebSocket |
                   +---------+    +-----------+    +----------------+    +---------------+    +-----------+
                        |               |                  |                     |                   |
                   captura lo      corta frases       transcribe          tema activo +        pregunta y
@@ -31,7 +31,7 @@ Apuntador discreto en tiempo real. Escucha el audio del sistema (la voz de quien
 2. Un **VAD por energía** corta el stream en frases completas, descartando silencios y ruidos sueltos
 3. **faster-whisper** transcribe cada frase localmente (offline, gratis, sin enviar tu audio a nadie)
 4. La pregunta se combina con el **tema activo** (un `.md` de `temas/`) y el **historial rodante** de la conversación: cada respuesta es coherente con lo ya dicho, no un guión estático
-5. **DeepSeek** (`deepseek-chat`) genera la respuesta en streaming, en el idioma en que te preguntaron
+5. **DeepSeek** (`deepseek-flash`) genera la respuesta en streaming, en el idioma en que te preguntaron
 6. **FastAPI + WebSocket** empujan pregunta y respuesta a una página que abres en el teléfono por WiFi local
 
 ---
@@ -69,7 +69,7 @@ El entorno objetivo es **Linux compartiendo pantalla completa**. En Linux (X11/P
 | VAD | Detección por energía RMS + VAD de whisper |
 | STT | `faster-whisper` (CPU, int8) |
 | Pantalla | `import` (ImageMagick) + `tesseract` OCR |
-| LLM | DeepSeek `deepseek-chat` vía `httpx` (streaming SSE) |
+| LLM | DeepSeek `deepseek-flash` vía `httpx` (streaming SSE) |
 | Servidor | FastAPI + WebSocket (uvicorn) |
 | Cliente | HTML + JavaScript vanilla, un solo archivo |
 
@@ -128,7 +128,7 @@ Al arrancar imprime la URL (`http://<ip-de-la-pc>:8000`): ábrela en el navegado
 |----------|--------|
 | `DEEPSEEK_API_KEY` | API key de DeepSeek (platform.deepseek.com) |
 | `DEEPSEEK_BASE_URL` | Endpoint de la API |
-| `DEEPSEEK_MODEL` | Modelo (`deepseek-chat`) |
+| `DEEPSEEK_MODEL` | Modelo (`deepseek-flash`) |
 | `WHISPER_MODEL` | Tamaño de faster-whisper: `tiny` / `base` / `small` |
 | `WHISPER_LANGUAGE` | Idioma del STT; vacío = autodetectar (recomendado) |
 | `AUDIO_DEVICE` | Monitor source; vacío = autodetectar |

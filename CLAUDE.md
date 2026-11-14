@@ -28,7 +28,7 @@ error. Susurro es de escritorio.
 - **DeepSeek es solo texto, no transcribe.** El STT es una pieza aparte
   (faster-whisper local). No asumir que DeepSeek hace audio.
 - **DeepSeek no tiene modelo "flash"** (el usuario lo llamo asi; "flash" es de
-  Gemini). Para tiempo real usar **`deepseek-chat`** (rapido), no
+  Gemini). Para tiempo real usar **`deepseek-flash`** (rapido), no
   `deepseek-reasoner` (lento). Endpoint compatible OpenAI:
   `https://api.deepseek.com`.
 - **Nada hardcodeado.** API key y config van en `.env` (con `.env.example` de
@@ -46,7 +46,7 @@ error. Susurro es de escritorio.
 
 Un proceso Python headless: captura audio (monitor de PipeWire/PulseAudio) ->
 VAD -> STT (faster-whisper) -> prompt (tema + historial) -> DeepSeek
-(`deepseek-chat`, streaming) -> salida por FastAPI + WebSocket a una pagina que
+(`deepseek-flash`, streaming) -> salida por FastAPI + WebSocket a una pagina que
 se abre en el telefono. Detalle completo en README.md.
 
 ## Decision tomada: salida web unica, vista en el telefono
@@ -106,7 +106,10 @@ DESPUES, segun el uso real. v1 = pregunta transcrita + respuesta en streaming
   para append/join de una lista).
 - **Pausa = flag `server.paused`**: el hilo de escucha descarta las frases SIN
   transcribir (cero CPU y cero API). Un bool compartido entre hilos alcanza.
-- **Analizar pantalla = captura + OCR, NO vision**: `deepseek-chat` no acepta
+- **El nombre del modelo cambia sin aviso (`DEEPSEEK_MODEL`)**: `deepseek-chat` paso a ser un alias de
+  `deepseek-flash` (2026-11) y DeepSeek ya retiro nombres antes. Los vigentes se ven con
+  `GET https://api.deepseek.com/models`. Por eso el modelo va en el `.env`, nunca en el codigo.
+- **Analizar pantalla = captura + OCR, NO vision**: `deepseek-flash` no acepta
   imagenes. `screen.py` captura con `import`/scrot y extrae texto con
   tesseract (spa+eng, instalado por apt). Mismo patron que Respondon con ML
   Kit. Techo: diagramas/imagenes no se "ven"; upgrade seria un modelo vision.
