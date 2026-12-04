@@ -1,31 +1,54 @@
-# Susurro
+<div align="center">
 
-Apuntador discreto en tiempo real. Escucha el audio del sistema (la voz de quien te habla), lo transcribe localmente con Whisper, arma el contexto con el **tema activo** (tu CV, tu tesis, la materia de un examen…) y el historial de la conversación, y genera con DeepSeek la respuesta que ves en tu teléfono — invisible en la pantalla compartida.
+<img src="./docs/screenshots/title.svg" alt="Susurro" width="560"/>
 
-![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![faster-whisper](https://img.shields.io/badge/faster--whisper-STT%20local-00A67E?style=for-the-badge)
-![DeepSeek](https://img.shields.io/badge/DeepSeek-FF6F00?style=for-the-badge&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
-![Linux](https://img.shields.io/badge/Linux-PipeWire-FCC624?style=for-the-badge&logo=linux&logoColor=black)
+### Un apuntador que escucha la llamada y te sopla la respuesta en el teléfono.
+
+**Transcribe el audio del sistema en tu PC, arma el contexto con tu tema y DeepSeek responde en streaming.**
+<br/>
+**Nada aparece en la pantalla compartida: la respuesta llega al teléfono por WiFi local.**
+
+<br/>
+
+<img src="./docs/screenshots/telefono.png" alt="La página de Susurro en el teléfono con dos preguntas, sus respuestas y una nota de contexto" width="300"/>
+
+<sub>La página real (<code>static/index.html</code>) con una conversación de ejemplo.</sub>
+
+<br/>
+<br/>
+
+[![Stars](https://img.shields.io/github/stars/Mickaell22/Susurro?style=social)](https://github.com/Mickaell22/Susurro)
+
+[![audio local](https://img.shields.io/badge/audio-no_sale_de_tu_PC-81C995?style=for-the-badge)](#cómo-funciona)
+[![temas](https://img.shields.io/badge/temas-CV_·_tesis_·_examen-8AB4F8?style=for-the-badge)](#funcionalidades)
+[![bilingüe](https://img.shields.io/badge/responde_en-español_e_inglés-FDD663?style=for-the-badge)](#funcionalidades)
+[![analizar pantalla](https://img.shields.io/badge/OCR-de_la_pantalla-F28B82?style=for-the-badge)](#funcionalidades)
+
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white)](#instalación)
+[![faster-whisper](https://img.shields.io/badge/faster--whisper-STT_local-00A67E?style=flat-square)](#stack)
+[![FastAPI](https://img.shields.io/badge/FastAPI-WebSocket-009688?style=flat-square&logo=fastapi&logoColor=white)](#stack)
+[![Linux](https://img.shields.io/badge/Linux-PipeWire-FCC624?style=flat-square&logo=linux&logoColor=black)](#por-qué-al-teléfono-y-no-en-pantalla)
+
+[**Instalación**](#instalación) • [**Cómo funciona**](#cómo-funciona) • [**Funcionalidades**](#funcionalidades) • [**Configuración**](#configuración-env) • [**Stack**](#stack)
+
+</div>
 
 ---
 
 ## Pipeline
 
-```
-  audio del       +---------+    +-----------+    +----------------+    +---------------+    +-----------+
-  sistema ------->| parec   |--->| VAD       |--->| faster-whisper |--->| DeepSeek      |--->| telefono  |
-  (interlocutor)  | monitor |    | (energia) |    | STT local      |    |deepseek-flash |    | WebSocket |
-                  +---------+    +-----------+    +----------------+    +---------------+    +-----------+
-                       |               |                  |                     |                   |
-                  captura lo      corta frases       transcribe          tema activo +        pregunta y
-                  que suena en    completas por      offline en CPU      historial rodante,   respuesta en
-                  los parlantes   silencios          (es/en auto)        streaming            streaming
+```mermaid
+flowchart LR
+  A["Audio del sistema<br/>parec · monitor"] --> V["VAD<br/>por energía"]
+  V --> W["faster-whisper<br/>STT local"]
+  W --> L["DeepSeek<br/>tema + historial"]
+  L -- "WebSocket" --> T["Teléfono"]
+  T -- "pausa · tema · contexto · pantalla" --> L
 ```
 
 ---
 
-## ¿Cómo funciona?
+## Cómo funciona
 
 1. `parec` captura el **monitor source** de PipeWire/PulseAudio: todo lo que suena por tus parlantes o auriculares (la voz del otro en la videollamada)
 2. Un **VAD por energía** corta el stream en frases completas, descartando silencios y ruidos sueltos
@@ -36,7 +59,7 @@ Apuntador discreto en tiempo real. Escucha el audio del sistema (la voz de quien
 
 ---
 
-## ¿Por qué al teléfono y no en pantalla?
+## Por qué al teléfono y no en pantalla
 
 El entorno objetivo es **Linux compartiendo pantalla completa**. En Linux (X11/PipeWire) no existe API para excluir una ventana de la captura (Windows y macOS sí la tienen): cualquier overlay aparece sí o sí en la compartición. La salida es una página web local y tú eliges dónde abrirla:
 
